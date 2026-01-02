@@ -13,9 +13,12 @@ var loop_button: Button
 var affect_neightbors_button: Button
 var affect_children_button: Button
 
+## Handles main screen switching
+var can_show: bool = false
+
 func _enter_tree() -> void:
 	dock = preload("res://addons/brackeys_particle_controls/BrackeysParticleControlsUI.tscn").instantiate()
-	var editor_main_screen = get_editor_interface().get_editor_main_screen()
+	var editor_main_screen = EditorInterface.get_editor_main_screen()
 	editor_main_screen.add_child(dock)
 	
 	pause_button = dock.get_node("%PauseButton")
@@ -53,10 +56,22 @@ func _enter_tree() -> void:
 	director = BPC_PreviewDirector.new()
 	director.play_processed.connect(_on_play_processed)
 	director.state_changed.connect(_on_director_state_changed)
-	get_editor_interface().get_editor_viewport_3d().add_child(director)
+	EditorInterface.get_editor_viewport_3d().add_child(director)
+
+	# Show controls on 2D/3D if needed when the plugin starts
+	var current_screen_name = ""
+	for child in editor_main_screen.get_children():
+		if child.visible:
+			current_screen_name = child.name
+			break
 	
-	_on_selection_changed()
-	get_editor_interface().get_selection().selection_changed.connect(_on_selection_changed)
+	_on_main_screen_changed(current_screen_name)
+
+	EditorInterface.get_selection().selection_changed.connect(_on_selection_changed)
+
+	main_screen_changed.connect(_on_main_screen_changed)
+	# Or force the editor to target 3D the first time
+	#EditorInterface.set_main_screen_editor("3D")
 
 func show():
 	scrub.set_value_no_signal(0.0)
@@ -143,7 +158,7 @@ func _on_selection_changed():
 	if was_playing:
 		director.stop()
 	
-	var selection: Array = get_editor_interface().get_selection().get_selected_nodes()
+	var selection: Array = EditorInterface.get_selection().get_selected_nodes()
 	
 	var selection_good: bool = false
 	
@@ -159,8 +174,18 @@ func _on_selection_changed():
 			director.play()
 		else:
 			_on_director_state_changed()
-		show()
+		if can_show:
+			show()
 	else:
 		director.clean_up_previews()
 		director.deselect_particles()
+		hide()
+
+func _on_main_screen_changed(screen_name: String):
+	# Note: Other screen names are handled even if they are floating windows
+	can_show = screen_name == "2D" || screen_name == "3D"
+	if can_show:
+		# Trigger selection check
+		_on_selection_changed()
+	else:
 		hide()
